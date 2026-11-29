@@ -14,14 +14,6 @@ const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
 const guildId = process.env.GUILD_ID; // Optional: for instant guild slash command updates
 
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-  ],
-});
-
 /**
  * Resolves user object details (Avatar URL, displayName) for a parsed token
  */
@@ -64,6 +56,7 @@ async function resolveUserDetails(client, userToken, guild = null) {
  * Handles ranking evaluation logic for both slash & text commands
  */
 async function handleRankExecution({
+  client,
   inputQuery,
   author,
   guild,
@@ -137,108 +130,140 @@ function getHelpEmbed() {
     .setFooter({ text: 'Rank Bot • High Performance Tier System' });
 }
 
-// Bot Ready Event
-client.once('ready', async () => {
-  console.log(`✅ Logged in as ${client.user.tag}!`);
+function attachListeners(client) {
+  // Bot Ready Event
+  client.once('ready', async () => {
+    console.log(`✅ Logged in as ${client.user.tag}!`);
 
-  // Register slash commands
-  if (token && clientId) {
-    const rest = new REST({ version: '10' }).setToken(token);
-    try {
-      console.log('Registering slash commands...');
-      const commandData = commands.map(c => c.toJSON());
-      if (guildId) {
-        await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commandData });
-        console.log(`✅ Successfully registered commands to test guild: ${guildId}`);
-      } else {
-        await rest.put(Routes.applicationCommands(clientId), { body: commandData });
-        console.log('✅ Successfully registered global commands.');
+    // Register slash commands
+    if (token && clientId) {
+      const rest = new REST({ version: '10' }).setToken(token);
+      try {
+        console.log('Registering slash commands...');
+        const commandData = commands.map(c => c.toJSON());
+        if (guildId) {
+          await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commandData });
+          console.log(`✅ Successfully registered commands to test guild: ${guildId}`);
+        } else {
+          await rest.put(Routes.applicationCommands(clientId), { body: commandData });
+          console.log('✅ Successfully registered global commands.');
+        }
+      } catch (err) {
+        console.error('❌ Failed to register slash commands:', err);
       }
-    } catch (err) {
-      console.error('❌ Failed to register slash commands:', err);
     }
-  }
-});
+  });
 
-// Slash Command Interaction Handler
-client.on('interactionCreate', async interaction => {
-  if (!interaction.isChatInputCommand()) return;
+  // Slash Command Interaction Handler
+  client.on('interactionCreate', async interaction => {
+    if (!interaction.isChatInputCommand()) return;
 
-  if (interaction.commandName === 'rankhelp') {
-    return interaction.reply({ embeds: [getHelpEmbed()], ephemeral: true });
-  }
-
-  if (interaction.commandName === 'rank') {
-    await interaction.deferReply();
-    try {
-      const query = interaction.options.getString('query');
-      const ign = interaction.options.getString('ign');
-      const oldRank = interaction.options.getString('old_rank');
-      const baseElo = interaction.options.getInteger('base_elo');
-
-      const response = await handleRankExecution({
-        inputQuery: query,
-        author: interaction.user,
-        guild: interaction.guild,
-        ignOption: ign,
-        oldRankOption: oldRank,
-        baseEloOption: baseElo,
-      });
-
-      await interaction.editReply(response);
-    } catch (error) {
-      console.error('Error executing /rank:', error);
-      await interaction.editReply({
-        content: `❌ **Error:** ${error.message || 'Something went wrong while evaluating the rank.'}\nUse \`/rankhelp\` for syntax help.`,
-      });
+    if (interaction.commandName === 'rankhelp') {
+      return interaction.reply({ embeds: [getHelpEmbed()], ephemeral: true });
     }
-  }
-});
 
-// Text / Message Command Handler (Prefix support: !rank or /rank as message)
-client.on('messageCreate', async message => {
-  if (message.author.bot) return;
+    if (interaction.commandName === 'rank') {
+      await interaction.deferReply();
+      try {
+        const query = interaction.options.getString('query');
+        const ign = interaction.options.getString('ign');
+        const oldRank = interaction.options.getString('old_rank');
+        const baseElo = interaction.options.getInteger('base_elo');
 
-  const content = message.content.trim();
-  const isRankCmd = /^(!|\/|\?|,)?rank\b/i.test(content);
-  const isHelpCmd = /^(!|\/|\?|,)?(rankhelp|help)\b/i.test(content);
+        const response = await handleRankExecution({
+          client,
+          inputQuery: query,
+          author: interaction.user,
+          guild: interaction.guild,
+          ignOption: ign,
+          oldRankOption: oldRank,
+          baseEloOption: baseElo,
+        });
 
-  if (isHelpCmd && content.startsWith('!')) {
-    return message.reply({ embeds: [getHelpEmbed()] });
-  }
-
-  if (isRankCmd) {
-    try {
-      const query = content.replace(/^(!|\/|\?|,)?rank\s*/i, '');
-      if (!query) {
-        return message.reply({
-          content: '⚠️ Please provide player info and skills!\nExample: `!rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`\nOr type `!rankhelp` for full guide.',
+        await interaction.editReply(response);
+      } catch (error) {
+        console.error('Error executing /rank:', error);
+        await interaction.editReply({
+          content: `❌ **Error:** ${error.message || 'Something went wrong while evaluating the rank.'}\nUse \`/rankhelp\` for syntax help.`,
         });
       }
+    }
+  });
 
-      // Send loading feedback
-      const loadingMsg = await message.reply('⏳ Generating evaluation card...');
+  // Text / Message Command Handler (Prefix support: !rank or /rank as message)
+  client.on('messageCreate', async message => {
+    if (message.author.bot) return;
 
-      const response = await handleRankExecution({
-        inputQuery: query,
-        author: message.author,
-        guild: message.guild,
+    const content = message.content.trim();
+    const isRankCmd = /^(!|\/|\?|,)?rank\b/i.test(content);
+    const isHelpCmd = /^(!|\/|\?|,)?(rankhelp|help)\b/i.test(content);
+
+    if (isHelpCmd && content.startsWith('!')) {
+      return message.reply({ embeds: [getHelpEmbed()] });
+    }
+
+    if (isRankCmd) {
+      try {
+        const query = content.replace(/^(!|\/|\?|,)?rank\s*/i, '');
+        if (!query) {
+          return message.reply({
+            content: '⚠️ Please provide player info and skills!\nExample: `!rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`\nOr type `!rankhelp` for full guide.',
+          });
+        }
+
+        // Send loading feedback
+        const loadingMsg = await message.reply('⏳ Generating evaluation card...');
+
+        const response = await handleRankExecution({
+          client,
+          inputQuery: query,
+          author: message.author,
+          guild: message.guild,
+        });
+
+        await loadingMsg.delete().catch(() => {});
+        await message.reply(response);
+      } catch (error) {
+        console.error('Error executing message rank command:', error);
+        message.reply(`❌ **Error:** ${error.message}\nUse \`!rankhelp\` for syntax instructions.`);
+      }
+    }
+  });
+}
+
+async function startBot() {
+  if (!token) {
+    console.log('ℹ️ DISCORD_TOKEN is not configured in .env yet.');
+    return;
+  }
+
+  // Attempt login with MessageContent first, fallback to standard Guilds if disallowed
+  let client = new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+  });
+  attachListeners(client);
+
+  try {
+    await client.login(token);
+  } catch (err) {
+    if (err.message && err.message.includes('disallowed intents')) {
+      console.warn('⚠️ MessageContent intent not enabled in Discord Developer Portal. Falling back to Guilds intent for slash commands.');
+      client = new Client({
+        intents: [
+          GatewayIntentBits.Guilds,
+          GatewayIntentBits.GuildMessages,
+        ],
       });
-
-      await loadingMsg.delete().catch(() => {});
-      await message.reply(response);
-    } catch (error) {
-      console.error('Error executing message rank command:', error);
-      message.reply(`❌ **Error:** ${error.message}\nUse \`!rankhelp\` for syntax instructions.`);
+      attachListeners(client);
+      await client.login(token);
+    } else {
+      console.error('❌ Failed to login to Discord:', err.message);
     }
   }
-});
-
-// Check if DISCORD_TOKEN is set before attempting login
-if (token) {
-  client.login(token).catch(err => {
-    console.error('❌ Failed to login to Discord:', err.message);
-  });
-} else {
-  console.log('ℹ️ DISCORD_TOKEN is not configured in .env yet. Bot is ready to run once token is added.');
 }
+
+startBot();
