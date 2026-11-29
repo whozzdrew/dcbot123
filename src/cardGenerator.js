@@ -41,6 +41,47 @@ function roundRect(ctx, x, y, width, height, radius) {
 }
 
 /**
+ * Draw cat silhouettes in the background looking inwards
+ */
+function drawCatSilhouettes(ctx, width, height) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 17, 24, 0.7)';
+
+  // Left cat (sitting, facing slightly right)
+  ctx.beginPath();
+  // Body & back
+  ctx.moveTo(80, height);
+  ctx.quadraticCurveTo(110, 280, 160, 240);
+  // Head & ears
+  ctx.lineTo(150, 190); // left ear base
+  ctx.lineTo(165, 140); // left ear tip
+  ctx.lineTo(185, 175); // between ears
+  ctx.lineTo(215, 145); // right ear tip
+  ctx.lineTo(225, 195); // right ear base
+  // Face & chest
+  ctx.quadraticCurveTo(240, 240, 230, 290);
+  ctx.quadraticCurveTo(220, 360, 250, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Right cat (sitting, facing slightly left)
+  ctx.beginPath();
+  ctx.moveTo(width - 80, height);
+  ctx.quadraticCurveTo(width - 110, 280, width - 160, 240);
+  ctx.lineTo(width - 150, 190);
+  ctx.lineTo(width - 165, 140);
+  ctx.lineTo(width - 185, 175);
+  ctx.lineTo(width - 215, 145);
+  ctx.lineTo(width - 225, 195);
+  ctx.quadraticCurveTo(width - 240, 240, width - 230, 290);
+  ctx.quadraticCurveTo(width - 220, 360, width - 250, height);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
  * Draws the claw / slash badge for the rank
  */
 function drawRankEmblem(ctx, cx, cy, radius, tier) {
@@ -122,7 +163,6 @@ function drawOldRank(ctx, cx, cy, radius, oldRankLabel) {
   ctx.stroke();
 
   if (oldRankLabel === 'Unranked' || !oldRankLabel) {
-    // Minus symbol
     ctx.strokeStyle = '#8d95a8';
     ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
@@ -158,7 +198,6 @@ async function generateResultCard({
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  // Outer padding for the glowing gradient border
   const pad = 12;
   const cardX = pad;
   const cardY = pad;
@@ -166,48 +205,42 @@ async function generateResultCard({
   const cardH = height - pad * 2;
   const radius = 28;
 
-  // Clear canvas (fully transparent outer canvas so Discord renders clean rounded edges)
   ctx.clearRect(0, 0, width, height);
 
-  // 1. Card Background with sleek glassmorphism dark gradient
+  // 1. Card Background with sleek dark gradient
   ctx.save();
   roundRect(ctx, cardX, cardY, cardW, cardH, radius);
   ctx.clip();
 
-  // Dark gradient card fill (matching reference #161822 to #11131a)
   const bgGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-  bgGrad.addColorStop(0, '#1c1f2b');
-  bgGrad.addColorStop(0.35, '#161823');
-  bgGrad.addColorStop(0.75, '#13151e');
-  bgGrad.addColorStop(1, '#0f1118');
+  bgGrad.addColorStop(0, '#212534');
+  bgGrad.addColorStop(0.35, '#181a26');
+  bgGrad.addColorStop(0.75, '#141620');
+  bgGrad.addColorStop(1, '#10121a');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
+  // Draw cat silhouettes in dark tone
+  drawCatSilhouettes(ctx, width, height);
+
   // Smooth ambient glows behind the avatars
-  const glowTester = ctx.createRadialGradient(210, 240, 10, 210, 240, 280);
-  glowTester.addColorStop(0, 'rgba(90, 110, 200, 0.22)');
-  glowTester.addColorStop(0.6, 'rgba(70, 85, 160, 0.08)');
-  glowTester.addColorStop(1, 'rgba(70, 85, 160, 0)');
+  const glowTester = ctx.createRadialGradient(205, 220, 10, 205, 220, 260);
+  glowTester.addColorStop(0, 'rgba(80, 100, 190, 0.25)');
+  glowTester.addColorStop(0.6, 'rgba(60, 75, 150, 0.10)');
+  glowTester.addColorStop(1, 'rgba(60, 75, 150, 0)');
   ctx.fillStyle = glowTester;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  const glowPlayer = ctx.createRadialGradient(730, 240, 10, 730, 240, 280);
-  glowPlayer.addColorStop(0, 'rgba(120, 85, 180, 0.20)');
-  glowPlayer.addColorStop(0.6, 'rgba(95, 70, 150, 0.07)');
-  glowPlayer.addColorStop(1, 'rgba(95, 70, 150, 0)');
+  const glowPlayer = ctx.createRadialGradient(735, 220, 10, 735, 220, 260);
+  glowPlayer.addColorStop(0, 'rgba(110, 80, 180, 0.22)');
+  glowPlayer.addColorStop(0.6, 'rgba(85, 60, 140, 0.08)');
+  glowPlayer.addColorStop(1, 'rgba(85, 60, 140, 0)');
   ctx.fillStyle = glowPlayer;
-  ctx.fillRect(cardX, cardY, cardW, cardH);
-
-  // Top header ambient glow
-  const topGlow = ctx.createRadialGradient(width / 2, 60, 10, width / 2, 60, 320);
-  topGlow.addColorStop(0, 'rgba(140, 120, 230, 0.14)');
-  topGlow.addColorStop(1, 'rgba(140, 120, 230, 0)');
-  ctx.fillStyle = topGlow;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
   ctx.restore(); // end clip
 
-  // 2. Card Iridescent Border (sleek gradient matching reference)
+  // 2. Card Iridescent Border (gradient matching reference)
   ctx.save();
   const borderGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
   borderGrad.addColorStop(0, '#637bff');
@@ -266,7 +299,7 @@ async function generateResultCard({
       ctx.fillText(initials, cx, cy);
     }
 
-    // Outer ring around avatar
+    // Glowing white outer ring
     ctx.beginPath();
     ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
     ctx.lineWidth = 3.5;

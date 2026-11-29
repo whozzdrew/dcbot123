@@ -1,8 +1,17 @@
-const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const {
+  EmbedBuilder,
+  AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} = require('discord.js');
 const { generateResultCard } = require('./cardGenerator');
 
+const DREW_INVITE_URL = 'https://discord.gg/invite/UP5Njtc53z';
+
 /**
- * Builds the Discord Embed and Card Attachment
+ * Builds the Discord Embed, Image Attachment, and Link Component
+ * matching the original SSTiers layout
  */
 async function buildRankEvaluation({
   tester,
@@ -49,26 +58,49 @@ async function buildRankEvaluation({
 
   const playerDisplay = player.id ? `<@${player.id}>` : (player.mention || `**${cleanPlayerName}**`);
   const testerDisplay = tester.id ? `<@${tester.id}>` : (tester.mention || `**${cleanTesterName}**`);
-
-  const embed = new EmbedBuilder()
-    .setColor(0x28db8b)
-    .setTitle(`🧪 Evaluation • ${cleanPlayerIgn}`)
-    .setDescription(`Player ${playerDisplay} • Tester ${testerDisplay}\n\n**Skills**\n${skillLines.join('\n')}`)
-    .setImage('attachment://result.png');
-
   const evaluatorName = evaluator ? (evaluator.tag || evaluator.username || evaluator.name) : cleanTesterName;
 
-  embed.setFooter({
-    text: `Evaluated by ${evaluatorName}\nRankBot made by Drew (whozdrew)`,
-    iconURL: evaluator?.displayAvatarURL ? evaluator.displayAvatarURL({ extension: 'png' }) : undefined,
-  });
+  // Build description matching reference
+  const description = [
+    `Player ${playerDisplay} • Tester ${testerDisplay}`,
+    '',
+    '**Skills**',
+    ...skillLines,
+    '',
+    `Evaluated by ${evaluatorName}`,
+    `**[RankBot made by Drew (whozdrew)](${DREW_INVITE_URL})**`,
+  ].join('\n');
+
+  // Dark embed color (0x2b2d31) so there is no bright distracting vertical bar
+  const embed = new EmbedBuilder()
+    .setColor(0x2b2d31)
+    .setTitle(`⚗️ Evaluation • ${cleanPlayerIgn}`)
+    .setDescription(description);
+
+  if (evaluator?.displayAvatarURL) {
+    embed.setFooter({
+      text: `Evaluated by ${evaluatorName}`,
+      iconURL: evaluator.displayAvatarURL({ extension: 'png' }),
+    });
+  }
+
+  // Interactive link button that takes users to the invite link
+  const linkButton = new ButtonBuilder()
+    .setLabel('RankBot made by Drew (whozdrew)')
+    .setStyle(ButtonStyle.Link)
+    .setURL(DREW_INVITE_URL)
+    .setEmoji('👑');
+
+  const actionRow = new ActionRowBuilder().addComponents(linkButton);
 
   return {
-    embeds: [embed],
     files: [attachment],
+    embeds: [embed],
+    components: [actionRow],
   };
 }
 
 module.exports = {
   buildRankEvaluation,
+  DREW_INVITE_URL,
 };
