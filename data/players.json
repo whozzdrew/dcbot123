@@ -1,0 +1,18 @@
+{
+  "$ cory": {
+    "name": "$ Cory",
+    "elo": 118,
+    "rank": "C",
+    "updatedAt": "2026-11-29T18:39:14.353Z"
+  },
+  "722126662241746964": {
+    "id": "722126662241746964",
+    "name": "$ Cory",
+    "ign": "$ Cory",
+    "elo": 124,
+    "rank": "B",
+    "evaluations": 3,
+    "lastTestedBy": "Drew",
+    "updatedAt": "2026-11-29T18:57:29.944Z"
+  }
+}
