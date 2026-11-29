@@ -46,6 +46,34 @@ async function resolveUserDetails(client, userToken, guild = null) {
     }
   }
 
+  if (!userToken.id && guild && userToken.name) {
+    try {
+      const cleanName = userToken.name.replace(/^@/, '').trim().toLowerCase();
+      let member = guild.members.cache.find(m =>
+        m.displayName.toLowerCase() === cleanName ||
+        m.user.username.toLowerCase() === cleanName ||
+        m.user.tag.toLowerCase() === cleanName
+      );
+      if (!member) {
+        const results = await guild.members.fetch({ query: userToken.name.replace(/^@/, '').trim(), limit: 1 }).catch(() => null);
+        if (results && results.size > 0) {
+          member = results.first();
+        }
+      }
+      if (member) {
+        return {
+          ...userToken,
+          id: member.id,
+          mention: `<@${member.id}>`,
+          name: member.displayName || member.user.username,
+          avatarUrl: member.displayAvatarURL({ extension: 'png', size: 256 }),
+        };
+      }
+    } catch (err) {
+      console.warn(`Guild search failed for "${userToken.name}":`, err.message);
+    }
+  }
+
   return {
     ...userToken,
     name: (userToken.name || 'User').replace(/^@/, ''),

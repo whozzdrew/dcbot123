@@ -320,7 +320,15 @@ async function generateResultCard({
       ctx.fillStyle = '#8e96aa';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const initials = (fallbackText || '?').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+      const raw = (fallbackText || '?').trim();
+      const parts = raw.split(/\s+/).filter(Boolean);
+      let initials = '';
+      if (parts.length >= 2) {
+        initials = (parts[0][0] + parts[1][0]).toUpperCase();
+      } else if (raw.length > 0) {
+        initials = raw.slice(0, 2).toUpperCase();
+      }
+      initials = initials || '?';
       ctx.fillText(initials, cx, cy);
     }
 

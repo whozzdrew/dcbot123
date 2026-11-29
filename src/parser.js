@@ -94,74 +94,73 @@ function formatStars(stars, max = 5) {
 }
 
 /**
- * Parses a user token such as:
- * - <@123456789>:tester
- * - <@123456789>:player:diquuuu
- * - @user:tester
- * - @user:player
- * - @user(diquuuu)
- * - @user
+ * Parses a user string allowing spaces, mentions, parenthesized IGNs, and role colons
+ * Examples:
+ * - "$ Cory"
+ * - "$ Cory:player"
+ * - "$ Cory:player:diquuuu"
+ * - "@Drew:tester"
+ * - "Captain Sparklez (cap)"
+ * - "<@123456789>"
  */
-function parseUserToken(token) {
-  if (!token) return null;
-
-  let mention = null;
+function parseUserString(str) {
+  if (!str) return null;
+  let text = str.trim();
   let id = null;
-  let rawName = token;
-  let role = null; // 'TESTER' | 'PLAYER' | null
+  let mention = null;
+  let role = null;
   let ign = null;
 
-  // Extract Discord mention <@123456789> or <@!123456789>
-  const mentionMatch = token.match(/<@!?(\d+)>/);
+  // Extract Discord mention <@123456789>
+  const mentionMatch = text.match(/<@!?(\d+)>/);
   if (mentionMatch) {
     id = mentionMatch[1];
     mention = mentionMatch[0];
   }
 
-  // Check for parenthesis IGN: @user(diquuuu)
-  const parenMatch = token.match(/\(([^)]+)\)/);
+  // Extract paren IGN: (ign)
+  const parenMatch = text.match(/\(([^)]+)\)/);
   if (parenMatch) {
     ign = parenMatch[1].trim();
-    token = token.replace(/\([^)]+\)/, '');
+    text = text.replace(/\([^)]+\)/, '').trim();
   }
 
-  // Split by colon
-  const parts = token.split(':').map(p => p.trim()).filter(Boolean);
-
-  if (parts.length > 0) {
-    rawName = parts[0];
-  }
-
-  for (let i = 1; i < parts.length; i++) {
-    const p = parts[i].toLowerCase();
-    if (p === 'tester' || p === 'test' || p === 't') {
-      role = 'TESTER';
-    } else if (p === 'player' || p === 'p') {
-      role = 'PLAYER';
-    } else {
-      ign = parts[i];
+  // Check for colon role tag (e.g. "$ Cory:player" or "Drew:tester")
+  const colonParts = text.split(':');
+  if (colonParts.length > 1) {
+    const baseName = colonParts[0].trim();
+    for (let i = 1; i < colonParts.length; i++) {
+      const part = colonParts[i].trim().toLowerCase();
+      if (part === 'tester' || part === 'test' || part === 't') {
+        role = 'TESTER';
+      } else if (part === 'player' || part === 'p') {
+        role = 'PLAYER';
+      } else {
+        ign = colonParts[i].trim();
+      }
     }
+    text = baseName;
   }
 
   return {
-    raw: token,
+    raw: str,
     id,
     mention,
-    name: rawName,
+    name: text,
     role,
     ign,
   };
 }
 
 /**
- * Parse the full command input string
+ * Parse the full command input string, with support for names with spaces
  */
 function parseRankInput(inputStr, defaultTesterUser = null) {
   if (!inputStr) {
     throw new Error('No input provided. Example: `/rank query: @Drew vs @zxcv speed:2 iq:1 gamesense:3`');
   }
 
-  let cleanInput = inputStr.trim().replace(/^(\/|!)?rank\s+/i, '');
+  const cleanInput = inputStr.trim().replace(/^(\/|!)?rank\s+/i, '');
 
   let tester = null;
   let player = null;
@@ -171,21 +170,59 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
   let baseElo = 100;
   let customTier = null;
 
-  // Extract tokens (supporting quoted strings)
-  const tokens = [];
-  const regex = /"([^"]+)"|'([^']+)'|(\S+)/g;
-  let match;
-  while ((match = regex.exec(cleanInput)) !== null) {
-    tokens.push(match[1] || match[2] || match[3]);
+  // 1. Tokenize input respecting quotes
+  const tokenRegex = /"([^"]+)"|'([^']+)'|(\S+)/g;
+  const rawTokens = [];
+  let m;
+  while ((m = tokenRegex.exec(cleanInput)) !== null) {
+    const text = m[1] || m[2] || m[3];
+    rawTokens.push({ text, index: m.index });
   }
 
-  // Find 'vs' or 'v' separator
-  const vsIndex = tokens.findIndex(t => /^(vs|v)$/i.test(t));
+  // 2. Identify where stats start
+  let firstStatIndex = -1;
+  for (let i = 0; i < rawTokens.length; i++) {
+    const t = rawTokens[i].text;
+    if (t.includes(':')) {
+      const parts = t.split(':');
+      const key = parts[0].toLowerCase();
+      const val = parts[1].toLowerCase();
+      const isRole = /^(tester|player|t|p)$/.test(val) || /^(tester|player|t|p)$/.test(key);
+      const isStatOrOption = !isRole && (/^\d+(\/\d+)?$/.test(val) || /^(ign|old|old_rank|base|base_elo|tier|rank)$/.test(key));
+      if (isStatOrOption) {
+        firstStatIndex = i;
+        break;
+      }
+    }
+  }
 
-  if (vsIndex !== -1 && vsIndex >= 1 && vsIndex < tokens.length - 1) {
-    // Both users specified with 'vs'
-    const u1 = parseUserToken(tokens[vsIndex - 1]);
-    const u2 = parseUserToken(tokens[vsIndex + 1]);
+  let usersPart = '';
+  const statsTokens = [];
+
+  if (firstStatIndex !== -1) {
+    const statStartIndex = rawTokens[firstStatIndex].index;
+    usersPart = cleanInput.slice(0, statStartIndex).trim();
+    const statsPart = cleanInput.slice(statStartIndex).trim();
+
+    const statRegex = /"([^"]+)"|'([^']+)'|(\S+)/g;
+    let sm;
+    while ((sm = statRegex.exec(statsPart)) !== null) {
+      statsTokens.push(sm[1] || sm[2] || sm[3]);
+    }
+  } else {
+    usersPart = cleanInput;
+  }
+
+  // 3. Parse users part (check for 'vs' or 'v')
+  const vsMatch = usersPart.match(/\s+(?:vs|v)\s+/i);
+
+  if (vsMatch) {
+    const vsIdx = vsMatch.index;
+    const leftStr = usersPart.slice(0, vsIdx).trim();
+    const rightStr = usersPart.slice(vsIdx + vsMatch[0].length).trim();
+
+    const u1 = parseUserString(leftStr);
+    const u2 = parseUserString(rightStr);
 
     if (u1.role === 'PLAYER' && u2.role === 'TESTER') {
       player = u1;
@@ -206,60 +243,31 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
       player = u2;
       player.role = 'PLAYER';
     } else {
-      // Default: First is TESTER, Second is PLAYER
+      // Default: Left is TESTER, Right is PLAYER
       tester = u1;
       tester.role = 'TESTER';
       player = u2;
       player.role = 'PLAYER';
     }
-  } else {
-    // Look for user tokens in input
-    const userTokens = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const t = tokens[i];
-      if (t.includes('@') || t.includes(':player') || t.includes(':tester')) {
-        userTokens.push({ token: t, index: i });
-      }
+  } else if (usersPart) {
+    // Single user specified
+    const u = parseUserString(usersPart);
+
+    if (defaultTesterUser && u.id && u.id === defaultTesterUser.id && u.role !== 'PLAYER') {
+      throw new Error(
+        '⚠️ You tagged yourself! Please specify the player you are evaluating.\nExample: `/rank query: @Player speed:2 iq:1` or `/rank query: @Drew vs @Player speed:2 iq:1`'
+      );
     }
 
-    if (userTokens.length >= 2) {
-      // Two users without explicit 'vs'
-      const u1 = parseUserToken(userTokens[0].token);
-      const u2 = parseUserToken(userTokens[1].token);
-
-      if (u1.role === 'PLAYER' && u2.role === 'TESTER') {
-        player = u1;
-        tester = u2;
-      } else if (u1.role === 'TESTER' && u2.role === 'PLAYER') {
-        tester = u1;
-        player = u2;
-      } else {
-        tester = u1;
-        tester.role = 'TESTER';
-        player = u2;
-        player.role = 'PLAYER';
-      }
-    } else if (userTokens.length === 1) {
-      const u = parseUserToken(userTokens[0].token);
-
-      // Check if user tagged themselves without specifying a player
-      if (defaultTesterUser && u.id && u.id === defaultTesterUser.id && u.role !== 'PLAYER') {
-        throw new Error(
-          '⚠️ You tagged yourself! Please specify the player you are evaluating.\nExample: `/rank query: @Player speed:2 iq:1` or `/rank query: @Drew vs @Player speed:2 iq:1`'
-        );
-      }
-
-      if (u.role === 'TESTER') {
-        tester = u;
-      } else {
-        // Single user is the PLAYER being tested
-        player = u;
-        player.role = 'PLAYER';
-      }
+    if (u.role === 'TESTER') {
+      tester = u;
+    } else {
+      player = u;
+      player.role = 'PLAYER';
     }
   }
 
-  // If tester is not defined, author is the TESTER
+  // Default tester is command author
   if (!tester && defaultTesterUser) {
     tester = {
       id: defaultTesterUser.id,
@@ -273,21 +281,13 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
 
   if (!player) {
     throw new Error(
-      '⚠️ Missing player! Please specify the player to evaluate.\nExample: `/rank query: @Drew vs @zxcv speed:2 iq:1` or `/rank query: @zxcv speed:2 iq:1`'
+      '⚠️ Missing player! Please specify the player to evaluate.\nExample: `/rank query: Drew vs $ Cory speed:2 iq:1` or `/rank query: $ Cory speed:2 iq:1`'
     );
   }
 
-  // Parse stats and attributes
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (vsIndex !== -1 && (i === vsIndex - 1 || i === vsIndex || i === vsIndex + 1)) {
-      continue;
-    }
-    // Skip tokens that are user mentions
-    if (t.startsWith('<@') || t.startsWith('@')) {
-      continue;
-    }
-
+  // 4. Parse stats tokens
+  for (let i = 0; i < statsTokens.length; i++) {
+    const t = statsTokens[i];
     if (t.includes(':')) {
       const colonIdx = t.indexOf(':');
       const key = t.slice(0, colonIdx).trim();
@@ -303,7 +303,7 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
       } else if (lKey === 'tier' || lKey === 'rank') {
         customTier = val.toUpperCase();
       } else {
-        let starsVal = val.includes('/') ? val.split('/')[0] : val;
+        const starsVal = val.includes('/') ? val.split('/')[0] : val;
         const starsNum = parseInt(starsVal, 10);
         if (!isNaN(starsNum)) {
           const clamped = Math.max(0, Math.min(starsNum, 5));
@@ -364,7 +364,7 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
 
 module.exports = {
   parseRankInput,
-  parseUserToken,
+  parseUserString,
   formatStars,
   formatSkillName,
   getSkillEmoji,
