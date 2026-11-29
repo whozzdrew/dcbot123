@@ -44,6 +44,9 @@ async function buildRankEvaluation({
     elo: finalElo,
     eloDiff: eloDiff,
     oldRank: oldRank,
+    tier: customTier,
+    totalStars: totalStars,
+    maxPossibleStars: maxPossibleStars,
   });
 
   const attachment = new AttachmentBuilder(cardBuffer, { name: 'result.png' });

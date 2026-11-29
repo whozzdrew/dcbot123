@@ -346,7 +346,30 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
 
   const totalStars = skills.reduce((sum, s) => sum + s.stars, 0);
   const maxPossibleStars = skills.length * 5;
-  const finalElo = baseElo + totalStars;
+  const ratio = maxPossibleStars > 0 ? (totalStars / maxPossibleStars) : 0;
+
+  let computedTier = 'C';
+  let computedBaseElo = 100;
+
+  if (customTier) {
+    computedTier = customTier;
+    if (/S|1/.test(customTier)) computedBaseElo = 250;
+    else if (/A|2/.test(customTier)) computedBaseElo = 200;
+    else if (/B|3/.test(customTier)) computedBaseElo = 150;
+    else if (/C|4/.test(customTier)) computedBaseElo = 100;
+    else if (/D|5/.test(customTier)) computedBaseElo = 50;
+    else computedBaseElo = 20;
+  } else {
+    if (ratio >= 0.88) { computedTier = 'S'; computedBaseElo = 250; }
+    else if (ratio >= 0.70) { computedTier = 'A'; computedBaseElo = 200; }
+    else if (ratio >= 0.52) { computedTier = 'B'; computedBaseElo = 150; }
+    else if (ratio >= 0.35) { computedTier = 'C'; computedBaseElo = 100; }
+    else if (ratio >= 0.18) { computedTier = 'D'; computedBaseElo = 50; }
+    else { computedTier = 'E'; computedBaseElo = 20; }
+  }
+
+  const effectiveBase = (baseElo !== 100) ? baseElo : computedBaseElo;
+  const finalElo = effectiveBase + totalStars;
   const eloDiff = `+${finalElo}`;
 
   return {
@@ -358,7 +381,7 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
     finalElo,
     eloDiff,
     oldRank,
-    customTier,
+    customTier: computedTier,
   };
 }
 
