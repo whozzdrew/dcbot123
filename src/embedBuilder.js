@@ -1,16 +1,13 @@
 const {
   EmbedBuilder,
   AttachmentBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
 } = require('discord.js');
 const { generateResultCard } = require('./cardGenerator');
 
 const DREW_INVITE_URL = 'https://discord.gg/invite/UP5Njtc53z';
 
 /**
- * Builds the Discord Embed, Image Attachment, and Link Component
+ * Builds the Discord Embed and Image Attachment
  * matching the original SSTiers layout
  */
 async function buildRankEvaluation({
@@ -60,7 +57,7 @@ async function buildRankEvaluation({
   const testerDisplay = tester.id ? `<@${tester.id}>` : (tester.mention || `**${cleanTesterName}**`);
   const evaluatorName = evaluator ? (evaluator.tag || evaluator.username || evaluator.name) : cleanTesterName;
 
-  // Build description matching reference
+  // Build description matching reference with clickable invite link
   const description = [
     `Player ${playerDisplay} • Tester ${testerDisplay}`,
     '',
@@ -84,19 +81,9 @@ async function buildRankEvaluation({
     });
   }
 
-  // Interactive link button that takes users to the invite link
-  const linkButton = new ButtonBuilder()
-    .setLabel('RankBot made by Drew (whozdrew)')
-    .setStyle(ButtonStyle.Link)
-    .setURL(DREW_INVITE_URL)
-    .setEmoji('👑');
-
-  const actionRow = new ActionRowBuilder().addComponents(linkButton);
-
   return {
     files: [attachment],
     embeds: [embed],
-    components: [actionRow],
   };
 }
 
