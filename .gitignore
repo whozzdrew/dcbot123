@@ -1,0 +1,5 @@
+node_modules/
+.env
+*.log
+test_card.png
+.DS_Store

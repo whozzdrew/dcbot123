@@ -1,0 +1,26 @@
+{
+  "name": "dcbot123",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "deploy": "node deploy-commands.js",
+    "test": "node -e \"require('./src/parser')\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/whozzdrew/dcbot123.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/whozzdrew/dcbot123/issues"
+  },
+  "homepage": "https://github.com/whozzdrew/dcbot123#readme",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10"
+  }
+}

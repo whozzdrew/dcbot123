@@ -1,0 +1,459 @@
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+
+// Tier definitions with their colors and thresholds
+const TIERS = {
+  SSS: { label: 'SSS', color: '#ff46a2', glow: 'rgba(255, 70, 162, 0.45)', minElo: 350 },
+  SS:  { label: 'SS',  color: '#ffaa00', glow: 'rgba(255, 170, 0, 0.45)', minElo: 300 },
+  S:   { label: 'S',   color: '#ff4d4d', glow: 'rgba(255, 77, 77, 0.45)', minElo: 250 },
+  A:   { label: 'A',   color: '#a855f7', glow: 'rgba(168, 85, 247, 0.45)', minElo: 200 },
+  B:   { label: 'B',   color: '#06b6d4', glow: 'rgba(6, 182, 212, 0.45)', minElo: 150 },
+  C:   { label: 'C',   color: '#28db8b', glow: 'rgba(40, 219, 139, 0.45)', minElo: 100 },
+  D:   { label: 'D',   color: '#eab308', glow: 'rgba(234, 179, 8, 0.45)', minElo: 50 },
+  E:   { label: 'E',   color: '#94a3b8', glow: 'rgba(148, 163, 184, 0.35)', minElo: 0 },
+};
+
+function getTierFromElo(elo) {
+  if (elo >= 350) return TIERS.SSS;
+  if (elo >= 300) return TIERS.SS;
+  if (elo >= 250) return TIERS.S;
+  if (elo >= 200) return TIERS.A;
+  if (elo >= 150) return TIERS.B;
+  if (elo >= 100) return TIERS.C;
+  if (elo >= 50)  return TIERS.D;
+  return TIERS.E;
+}
+
+function roundRect(ctx, x, y, width, height, radius) {
+  if (typeof radius === 'number') {
+    radius = { tl: radius, tr: radius, br: radius, bl: radius };
+  }
+  ctx.beginPath();
+  ctx.moveTo(x + radius.tl, y);
+  ctx.lineTo(x + width - radius.tr, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius.tr);
+  ctx.lineTo(x + width, y + height - radius.br);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius.br, y + height);
+  ctx.lineTo(x + radius.bl, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius.bl);
+  ctx.lineTo(x, y + radius.tl);
+  ctx.quadraticCurveTo(x, y, x + radius.tl, y);
+  ctx.closePath();
+}
+
+/**
+ * Draws the claw / slash badge for the rank with claw marks protruding outward
+ */
+function drawRankEmblem(ctx, cx, cy, radius, tier) {
+  ctx.save();
+
+  // Outer ambient glow
+  ctx.shadowColor = tier.glow;
+  ctx.shadowBlur = 24;
+
+  // Background circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#0f1f18';
+  ctx.fill();
+
+  // Circle border
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = tier.color;
+  ctx.stroke();
+
+  // Claw marks on the left/top-left protruding outward
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = tier.color;
+  ctx.strokeStyle = tier.color;
+  ctx.lineCap = 'round';
+
+  // Claw 1 (outermost left claw, long curved slash)
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 38, cy - 10);
+  ctx.quadraticCurveTo(cx - 28, cy - 2, cx - 24, cy + 16);
+  ctx.stroke();
+
+  // Claw 2 (middle claw)
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, cy - 24);
+  ctx.quadraticCurveTo(cx - 18, cy - 8, cx - 14, cy + 14);
+  ctx.stroke();
+
+  // Claw 3 (top inner claw)
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy - 32);
+  ctx.quadraticCurveTo(cx - 8, cy - 18, cx - 5, cy - 4);
+  ctx.stroke();
+
+  // Right subtle slash accent
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx + 18, cy - 20);
+  ctx.quadraticCurveTo(cx + 24, cy - 4, cx + 18, cy + 14);
+  ctx.stroke();
+
+  // Tier Letter
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = tier.color;
+  ctx.font = '900 28px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tier.label, cx + 2, cy);
+
+  ctx.restore();
+}
+
+/**
+ * Draws previous rank icon (unranked or previous tier)
+ */
+function drawOldRank(ctx, cx, cy, radius, oldRankLabel) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#161923';
+  ctx.fill();
+
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#5a6275';
+  ctx.stroke();
+
+  if (oldRankLabel === 'Unranked' || !oldRankLabel) {
+    // Minus symbol
+    ctx.strokeStyle = '#8d95a8';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy);
+    ctx.lineTo(cx + 10, cy);
+    ctx.stroke();
+  } else {
+    ctx.font = 'bold 22px "Inter", "Liberation Sans", sans-serif';
+    ctx.fillStyle = '#8d95a8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(oldRankLabel, cx, cy);
+  }
+  ctx.restore();
+}
+
+/**
+ * Generates the Test Result Card Image Buffer
+ */
+async function generateResultCard({
+  tester = { name: '! Tonynoh ♱', role: 'TESTER', ign: '! Tonynoh ♱', avatarUrl: null },
+  player = { name: 'Jefrey Epstein', role: 'PLAYER', ign: 'diquuuu', avatarUrl: null },
+  elo = 110,
+  eloDiff = '+110',
+  oldRank = 'Unranked',
+  tier = null,
+}) {
+  const currentTier = tier || getTierFromElo(elo);
+
+  const width = 940;
+  const height = 500;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+
+  // Outer padding for glow
+  const pad = 14;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = width - pad * 2;
+  const cardH = height - pad * 2;
+  const radius = 28;
+
+  // 1. Dark background
+  ctx.fillStyle = '#0f1117';
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Card Background with subtle radial ambient glows
+  ctx.save();
+  roundRect(ctx, cardX, cardY, cardW, cardH, radius);
+  ctx.clip();
+
+  // Dark gradient card fill
+  const bgGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  bgGrad.addColorStop(0, '#1d1f2b');
+  bgGrad.addColorStop(0.5, '#151720');
+  bgGrad.addColorStop(1, '#11131a');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  // Ambient glows behind testers/players
+  const glowTester = ctx.createRadialGradient(210, 240, 20, 210, 240, 260);
+  glowTester.addColorStop(0, 'rgba(80, 95, 170, 0.22)');
+  glowTester.addColorStop(1, 'rgba(80, 95, 170, 0)');
+  ctx.fillStyle = glowTester;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  const glowPlayer = ctx.createRadialGradient(730, 240, 20, 730, 240, 260);
+  glowPlayer.addColorStop(0, 'rgba(100, 75, 150, 0.20)');
+  glowPlayer.addColorStop(1, 'rgba(100, 75, 150, 0)');
+  ctx.fillStyle = glowPlayer;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  // Soft atmospheric shadows behind avatars
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(205, 330, 120, 160, 0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(735, 330, 120, 160, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore(); // end clip
+
+  // 3. Card Iridescent Border
+  ctx.save();
+  const borderGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  borderGrad.addColorStop(0, '#5970ff');
+  borderGrad.addColorStop(0.28, '#8e6cf6');
+  borderGrad.addColorStop(0.65, '#ff709b');
+  borderGrad.addColorStop(1, '#ff9655');
+
+  roundRect(ctx, cardX, cardY, cardW, cardH, radius);
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = borderGrad;
+  ctx.shadowColor = 'rgba(142, 108, 246, 0.4)';
+  ctx.shadowBlur = 16;
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Header Title: "Test Result"
+  ctx.save();
+  ctx.font = '800 42px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.35)';
+  ctx.shadowBlur = 14;
+  ctx.fillText('Test Result', width / 2, 36);
+  ctx.restore();
+
+  // Helper to load and draw avatar
+  async function drawAvatar(avatarUrl, cx, cy, r, fallbackText) {
+    ctx.save();
+    let loaded = false;
+    if (avatarUrl) {
+      try {
+        const img = await loadImage(avatarUrl);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+        ctx.restore();
+        loaded = true;
+      } catch (err) {
+        loaded = false;
+      }
+    }
+
+    if (!loaded) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#232733';
+      ctx.fill();
+      ctx.font = 'bold 36px "Inter", "Liberation Sans", sans-serif';
+      ctx.fillStyle = '#8b93a8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const initials = (fallbackText || '?').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+      ctx.fillText(initials, cx, cy);
+    }
+
+    // Outer ring around avatar
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.4)';
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Left Column: TESTER
+  const testerX = 205;
+  await drawAvatar(tester.avatarUrl, testerX, 175, 68, tester.name);
+
+  // Tester Name
+  ctx.save();
+  ctx.font = 'bold 23px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(tester.name, testerX, 260);
+
+  // Role: TESTER
+  ctx.font = '700 13px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8e94a5';
+  ctx.letterSpacing = '3px';
+  ctx.fillText(tester.role || 'TESTER', testerX, 292);
+
+  // Bottom Pill (Tester username / IGN)
+  const pillW = 200;
+  const pillH = 38;
+  const pillY = 375;
+  ctx.save();
+  roundRect(ctx, testerX - pillW / 2, pillY, pillW, pillH, 19);
+  ctx.fillStyle = '#10121a';
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#2b3040';
+  ctx.stroke();
+
+  ctx.font = 'bold 15px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tester.ign || tester.name, testerX, pillY + pillH / 2);
+  ctx.restore();
+
+  // 6. Center Box: RANK & FINAL ELO
+  const centerBoxW = 270;
+  const centerBoxH = 345;
+  const centerBoxX = (width - centerBoxW) / 2;
+  const centerBoxY = 115;
+  const centerRadius = 20;
+
+  ctx.save();
+  roundRect(ctx, centerBoxX, centerBoxY, centerBoxW, centerBoxH, centerRadius);
+  ctx.fillStyle = '#0e141a';
+  ctx.fill();
+
+  // Border glow matching tier
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = currentTier.color;
+  ctx.shadowColor = currentTier.glow;
+  ctx.shadowBlur = 18;
+  ctx.stroke();
+  ctx.restore();
+
+  // "RANK" label
+  ctx.save();
+  ctx.font = 'bold 12px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8b94a5';
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '3px';
+  ctx.fillText('R A N K', width / 2, centerBoxY + 22);
+
+  // Rank icons row
+  const rankRowY = centerBoxY + 68;
+  const oldRankX = width / 2 - 62;
+  const newRankX = width / 2 + 62;
+
+  // Previous Rank
+  drawOldRank(ctx, oldRankX, rankRowY, 32, oldRank);
+  ctx.font = '600 13px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8d95a8';
+  ctx.textAlign = 'center';
+  ctx.fillText(oldRank, oldRankX, rankRowY + 44);
+
+  // Arrow ">"
+  ctx.font = 'bold 20px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8d95a8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('>', width / 2, rankRowY);
+
+  // New Rank Emblem
+  drawRankEmblem(ctx, newRankX, rankRowY, 32, currentTier);
+  ctx.font = 'bold 15px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = currentTier.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(currentTier.label, newRankX, rankRowY + 44);
+
+  // Divider Line
+  const divY = centerBoxY + 165;
+  ctx.beginPath();
+  ctx.moveTo(centerBoxX + 24, divY);
+  ctx.lineTo(centerBoxX + centerBoxW - 24, divY);
+  ctx.strokeStyle = '#1e2430';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // "FINAL ELO" label
+  ctx.font = 'bold 12px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8b94a5';
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '3px';
+  ctx.fillText('F I N A L   E L O', width / 2, divY + 18);
+
+  // Big ELO Value
+  ctx.font = '900 52px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(String(elo), width / 2, divY + 38);
+
+  // Diff Badge: e.g. "+110"
+  const badgeW = 100;
+  const badgeH = 34;
+  const badgeY = divY + 108;
+  const badgeX = width / 2 - badgeW / 2;
+
+  ctx.save();
+  roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 17);
+  ctx.fillStyle = '#112b22';
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = currentTier.color;
+  ctx.stroke();
+
+  ctx.font = 'bold 18px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = currentTier.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(eloDiff, width / 2, badgeY + badgeH / 2);
+  ctx.restore();
+
+  // 7. Right Column: PLAYER
+  const playerX = 735;
+  await drawAvatar(player.avatarUrl, playerX, 175, 68, player.name);
+
+  // Player Name
+  ctx.save();
+  ctx.font = 'bold 23px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(player.name, playerX, 260);
+
+  // Role: PLAYER
+  ctx.font = '700 13px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#8e94a5';
+  ctx.letterSpacing = '3px';
+  ctx.fillText(player.role || 'PLAYER', playerX, 292);
+
+  // Bottom Pill (Player IGN or handle)
+  ctx.save();
+  roundRect(ctx, playerX - pillW / 2, pillY, pillW, pillH, 19);
+  ctx.fillStyle = '#10121a';
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#2b3040';
+  ctx.stroke();
+
+  ctx.font = 'bold 15px "Inter", "Liberation Sans", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(player.ign || player.name, playerX, pillY + pillH / 2);
+  ctx.restore();
+
+  return canvas.toBuffer('image/png');
+}
+
+module.exports = {
+  generateResultCard,
+  getTierFromElo,
+  TIERS,
+};
