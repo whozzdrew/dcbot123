@@ -41,7 +41,7 @@ function roundRect(ctx, x, y, width, height, radius) {
 }
 
 /**
- * Draws the claw / slash badge for the rank with claw marks protruding outward
+ * Draws the claw / slash badge for the rank
  */
 function drawRankEmblem(ctx, cx, cy, radius, tier) {
   ctx.save();
@@ -62,7 +62,7 @@ function drawRankEmblem(ctx, cx, cy, radius, tier) {
   ctx.stroke();
 
   // Claw marks on the left/top-left protruding outward
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 10;
   ctx.shadowColor = tier.color;
   ctx.strokeStyle = tier.color;
   ctx.lineCap = 'round';
@@ -70,33 +70,33 @@ function drawRankEmblem(ctx, cx, cy, radius, tier) {
   // Claw 1 (outermost left claw, long curved slash)
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(cx - 38, cy - 10);
-  ctx.quadraticCurveTo(cx - 28, cy - 2, cx - 24, cy + 16);
+  ctx.moveTo(cx - 36, cy - 8);
+  ctx.quadraticCurveTo(cx - 26, cy, cx - 22, cy + 16);
   ctx.stroke();
 
   // Claw 2 (middle claw)
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.8;
   ctx.beginPath();
-  ctx.moveTo(cx - 28, cy - 24);
-  ctx.quadraticCurveTo(cx - 18, cy - 8, cx - 14, cy + 14);
+  ctx.moveTo(cx - 26, cy - 22);
+  ctx.quadraticCurveTo(cx - 17, cy - 7, cx - 13, cy + 13);
   ctx.stroke();
 
   // Claw 3 (top inner claw)
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(cx - 15, cy - 32);
-  ctx.quadraticCurveTo(cx - 8, cy - 18, cx - 5, cy - 4);
+  ctx.moveTo(cx - 14, cy - 28);
+  ctx.quadraticCurveTo(cx - 8, cy - 16, cx - 5, cy - 3);
   ctx.stroke();
 
   // Right subtle slash accent
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(cx + 18, cy - 20);
-  ctx.quadraticCurveTo(cx + 24, cy - 4, cx + 18, cy + 14);
+  ctx.moveTo(cx + 17, cy - 18);
+  ctx.quadraticCurveTo(cx + 22, cy - 3, cx + 17, cy + 14);
   ctx.stroke();
 
   // Tier Letter
-  ctx.shadowBlur = 18;
+  ctx.shadowBlur = 16;
   ctx.shadowColor = tier.color;
   ctx.font = '900 28px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#ffffff';
@@ -144,8 +144,8 @@ function drawOldRank(ctx, cx, cy, radius, oldRankLabel) {
  * Generates the Test Result Card Image Buffer
  */
 async function generateResultCard({
-  tester = { name: '! Tonynoh ♱', role: 'TESTER', ign: '! Tonynoh ♱', avatarUrl: null },
-  player = { name: 'Jefrey Epstein', role: 'PLAYER', ign: 'diquuuu', avatarUrl: null },
+  tester = { name: 'Tester', role: 'TESTER', ign: 'Tester', avatarUrl: null },
+  player = { name: 'Player', role: 'PLAYER', ign: 'Player', avatarUrl: null },
   elo = 110,
   eloDiff = '+110',
   oldRank = 'Unranked',
@@ -158,74 +158,72 @@ async function generateResultCard({
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  // Outer padding for glow
-  const pad = 14;
+  // Outer padding for the glowing gradient border
+  const pad = 12;
   const cardX = pad;
   const cardY = pad;
   const cardW = width - pad * 2;
   const cardH = height - pad * 2;
   const radius = 28;
 
-  // 1. Dark background
-  ctx.fillStyle = '#0f1117';
-  ctx.fillRect(0, 0, width, height);
+  // Clear canvas (fully transparent outer canvas so Discord renders clean rounded edges)
+  ctx.clearRect(0, 0, width, height);
 
-  // 2. Card Background with subtle radial ambient glows
+  // 1. Card Background with sleek glassmorphism dark gradient
   ctx.save();
   roundRect(ctx, cardX, cardY, cardW, cardH, radius);
   ctx.clip();
 
-  // Dark gradient card fill
+  // Dark gradient card fill (matching reference #161822 to #11131a)
   const bgGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-  bgGrad.addColorStop(0, '#1d1f2b');
-  bgGrad.addColorStop(0.5, '#151720');
-  bgGrad.addColorStop(1, '#11131a');
+  bgGrad.addColorStop(0, '#1c1f2b');
+  bgGrad.addColorStop(0.35, '#161823');
+  bgGrad.addColorStop(0.75, '#13151e');
+  bgGrad.addColorStop(1, '#0f1118');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  // Ambient glows behind testers/players
-  const glowTester = ctx.createRadialGradient(210, 240, 20, 210, 240, 260);
-  glowTester.addColorStop(0, 'rgba(80, 95, 170, 0.22)');
-  glowTester.addColorStop(1, 'rgba(80, 95, 170, 0)');
+  // Smooth ambient glows behind the avatars
+  const glowTester = ctx.createRadialGradient(210, 240, 10, 210, 240, 280);
+  glowTester.addColorStop(0, 'rgba(90, 110, 200, 0.22)');
+  glowTester.addColorStop(0.6, 'rgba(70, 85, 160, 0.08)');
+  glowTester.addColorStop(1, 'rgba(70, 85, 160, 0)');
   ctx.fillStyle = glowTester;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  const glowPlayer = ctx.createRadialGradient(730, 240, 20, 730, 240, 260);
-  glowPlayer.addColorStop(0, 'rgba(100, 75, 150, 0.20)');
-  glowPlayer.addColorStop(1, 'rgba(100, 75, 150, 0)');
+  const glowPlayer = ctx.createRadialGradient(730, 240, 10, 730, 240, 280);
+  glowPlayer.addColorStop(0, 'rgba(120, 85, 180, 0.20)');
+  glowPlayer.addColorStop(0.6, 'rgba(95, 70, 150, 0.07)');
+  glowPlayer.addColorStop(1, 'rgba(95, 70, 150, 0)');
   ctx.fillStyle = glowPlayer;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  // Soft atmospheric shadows behind avatars
-  ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-  ctx.beginPath();
-  ctx.ellipse(205, 330, 120, 160, 0.08, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(735, 330, 120, 160, -0.08, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Top header ambient glow
+  const topGlow = ctx.createRadialGradient(width / 2, 60, 10, width / 2, 60, 320);
+  topGlow.addColorStop(0, 'rgba(140, 120, 230, 0.14)');
+  topGlow.addColorStop(1, 'rgba(140, 120, 230, 0)');
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
 
   ctx.restore(); // end clip
 
-  // 3. Card Iridescent Border
+  // 2. Card Iridescent Border (sleek gradient matching reference)
   ctx.save();
   const borderGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-  borderGrad.addColorStop(0, '#5970ff');
-  borderGrad.addColorStop(0.28, '#8e6cf6');
+  borderGrad.addColorStop(0, '#637bff');
+  borderGrad.addColorStop(0.28, '#9d76ff');
   borderGrad.addColorStop(0.65, '#ff709b');
-  borderGrad.addColorStop(1, '#ff9655');
+  borderGrad.addColorStop(1, '#ffa05c');
 
   roundRect(ctx, cardX, cardY, cardW, cardH, radius);
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 2.4;
   ctx.strokeStyle = borderGrad;
-  ctx.shadowColor = 'rgba(142, 108, 246, 0.4)';
+  ctx.shadowColor = 'rgba(157, 118, 255, 0.45)';
   ctx.shadowBlur = 16;
   ctx.stroke();
   ctx.restore();
 
-  // 4. Header Title: "Test Result"
+  // 3. Header Title: "Test Result"
   ctx.save();
   ctx.font = '800 42px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#ffffff';
@@ -233,10 +231,10 @@ async function generateResultCard({
   ctx.textBaseline = 'top';
   ctx.shadowColor = 'rgba(255, 255, 255, 0.35)';
   ctx.shadowBlur = 14;
-  ctx.fillText('Test Result', width / 2, 36);
+  ctx.fillText('Test Result', width / 2, 34);
   ctx.restore();
 
-  // Helper to load and draw avatar
+  // Helper to load and draw circular avatar
   async function drawAvatar(avatarUrl, cx, cy, r, fallbackText) {
     ctx.save();
     let loaded = false;
@@ -258,10 +256,10 @@ async function generateResultCard({
     if (!loaded) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#232733';
+      ctx.fillStyle = '#222634';
       ctx.fill();
       ctx.font = 'bold 36px "Inter", "Liberation Sans", sans-serif';
-      ctx.fillStyle = '#8b93a8';
+      ctx.fillStyle = '#8e96aa';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const initials = (fallbackText || '?').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
@@ -279,23 +277,24 @@ async function generateResultCard({
     ctx.restore();
   }
 
-  // 5. Left Column: TESTER
+  // 4. Left Column: TESTER
   const testerX = 205;
   await drawAvatar(tester.avatarUrl, testerX, 175, 68, tester.name);
 
   // Tester Name
   ctx.save();
-  ctx.font = 'bold 23px "Inter", "Liberation Sans", sans-serif';
+  ctx.font = 'bold 24px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(tester.name, testerX, 260);
+  const cleanTesterName = tester.name.length > 16 ? tester.name.slice(0, 15) + '…' : tester.name;
+  ctx.fillText(cleanTesterName, testerX, 260);
 
   // Role: TESTER
   ctx.font = '700 13px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#8e94a5';
   ctx.letterSpacing = '3px';
-  ctx.fillText(tester.role || 'TESTER', testerX, 292);
+  ctx.fillText('TESTER', testerX, 294);
 
   // Bottom Pill (Tester username / IGN)
   const pillW = 200;
@@ -313,10 +312,11 @@ async function generateResultCard({
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(tester.ign || tester.name, testerX, pillY + pillH / 2);
+  const testerPillText = tester.ign || tester.name;
+  ctx.fillText(testerPillText.length > 18 ? testerPillText.slice(0, 17) + '…' : testerPillText, testerX, pillY + pillH / 2);
   ctx.restore();
 
-  // 6. Center Box: RANK & FINAL ELO
+  // 5. Center Box: RANK & FINAL ELO
   const centerBoxW = 270;
   const centerBoxH = 345;
   const centerBoxX = (width - centerBoxW) / 2;
@@ -415,23 +415,24 @@ async function generateResultCard({
   ctx.fillText(eloDiff, width / 2, badgeY + badgeH / 2);
   ctx.restore();
 
-  // 7. Right Column: PLAYER
+  // 6. Right Column: PLAYER
   const playerX = 735;
   await drawAvatar(player.avatarUrl, playerX, 175, 68, player.name);
 
   // Player Name
   ctx.save();
-  ctx.font = 'bold 23px "Inter", "Liberation Sans", sans-serif';
+  ctx.font = 'bold 24px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(player.name, playerX, 260);
+  const cleanPlayerName = player.name.length > 16 ? player.name.slice(0, 15) + '…' : player.name;
+  ctx.fillText(cleanPlayerName, playerX, 260);
 
   // Role: PLAYER
   ctx.font = '700 13px "Inter", "Liberation Sans", sans-serif';
   ctx.fillStyle = '#8e94a5';
   ctx.letterSpacing = '3px';
-  ctx.fillText(player.role || 'PLAYER', playerX, 292);
+  ctx.fillText('PLAYER', playerX, 294);
 
   // Bottom Pill (Player IGN or handle)
   ctx.save();
@@ -446,7 +447,8 @@ async function generateResultCard({
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(player.ign || player.name, playerX, pillY + pillH / 2);
+  const playerPillText = player.ign || player.name;
+  ctx.fillText(playerPillText.length > 18 ? playerPillText.slice(0, 17) + '…' : playerPillText, playerX, pillY + pillH / 2);
   ctx.restore();
 
   return canvas.toBuffer('image/png');

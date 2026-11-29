@@ -5,6 +5,7 @@ const {
   REST,
   Routes,
   EmbedBuilder,
+  PermissionFlagsBits,
 } = require('discord.js');
 const { parseRankInput } = require('./src/parser');
 const { buildRankEvaluation } = require('./src/embedBuilder');
@@ -12,7 +13,7 @@ const { commands } = require('./src/commands');
 
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
-const guildId = process.env.GUILD_ID; // Optional: for instant guild slash command updates
+const guildId = process.env.GUILD_ID;
 
 /**
  * Resolves user object details (Avatar URL, displayName) for a parsed token
@@ -47,7 +48,7 @@ async function resolveUserDetails(client, userToken, guild = null) {
 
   return {
     ...userToken,
-    name: userToken.name.replace(/^@/, ''),
+    name: (userToken.name || 'User').replace(/^@/, ''),
     avatarUrl: null,
   };
 }
@@ -93,10 +94,6 @@ async function handleRankExecution({
     oldRank: parsed.oldRank,
     customTier: parsed.customTier,
     evaluator: author,
-    branding: {
-      name: process.env.BOT_BRANDING_NAME || 'SSTiers by MeowTools',
-      link: process.env.BOT_BRANDING_LINK || 'sstiers.cc',
-    },
   });
 }
 
@@ -107,8 +104,8 @@ function getHelpEmbed() {
     .setDescription('Easily evaluate and generate sleek test result cards for players with custom skills and stars!')
     .addFields(
       {
-        name: '📌 Basic Usage',
-        value: '`/rank query: @Tester vs @Player speed:2 iq:1 gamesense:3`\nor in chat:\n`!rank @Tester vs @Player speed:2 iq:1 gamesense:3`',
+        name: '📌 Basic Usage (Admin only)',
+        value: '`/rank query: @Drew vs @zxcv speed:2 iq:1 gamesense:3`\nor in chat:\n`!rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`',
       },
       {
         name: '🏷️ Role Tagging',
@@ -127,7 +124,7 @@ function getHelpEmbed() {
         value: '`old:Unranked` or `old:C` - set previous rank\n`base:100` - set base starting ELO',
       }
     )
-    .setFooter({ text: 'Rank Bot • High Performance Tier System' });
+    .setFooter({ text: 'RankBot made by Drew (whozdrew)' });
 }
 
 function attachListeners(client) {
@@ -159,10 +156,22 @@ function attachListeners(client) {
     if (!interaction.isChatInputCommand()) return;
 
     if (interaction.commandName === 'rankhelp') {
-      return interaction.reply({ embeds: [getHelpEmbed()], ephemeral: true });
+      return interaction.reply({ embeds: [getHelpEmbed()], flags: 64 });
     }
 
     if (interaction.commandName === 'rank') {
+      // Admin permission check
+      const isAdmin =
+        interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
+        interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
+
+      if (!isAdmin) {
+        return interaction.reply({
+          content: '❌ **Access Denied:** Only server administrators can use this command.',
+          flags: 64,
+        });
+      }
+
       await interaction.deferReply();
       try {
         const query = interaction.options.getString('query');
@@ -184,7 +193,7 @@ function attachListeners(client) {
       } catch (error) {
         console.error('Error executing /rank:', error);
         await interaction.editReply({
-          content: `❌ **Error:** ${error.message || 'Something went wrong while evaluating the rank.'}\nUse \`/rankhelp\` for syntax help.`,
+          content: `❌ **Error:** ${error.message || 'Something went wrong while evaluating the rank.'}`,
         });
       }
     }
@@ -203,6 +212,12 @@ function attachListeners(client) {
     }
 
     if (isRankCmd) {
+      // Admin permission check
+      const isAdmin = message.member?.permissions?.has(PermissionFlagsBits.Administrator);
+      if (!isAdmin) {
+        return message.reply('❌ **Access Denied:** Only server administrators can use this command.');
+      }
+
       try {
         const query = content.replace(/^(!|\/|\?|,)?rank\s*/i, '');
         if (!query) {
@@ -211,7 +226,6 @@ function attachListeners(client) {
           });
         }
 
-        // Send loading feedback
         const loadingMsg = await message.reply('⏳ Generating evaluation card...');
 
         const response = await handleRankExecution({
@@ -237,7 +251,6 @@ async function startBot() {
     return;
   }
 
-  // Attempt login with MessageContent first, fallback to standard Guilds if disallowed
   let client = new Client({
     intents: [
       GatewayIntentBits.Guilds,

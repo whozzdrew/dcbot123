@@ -15,20 +15,24 @@ async function buildRankEvaluation({
   oldRank = 'Unranked',
   customTier = null,
   evaluator = null,
-  branding = { name: 'SSTiers by MeowTools', link: 'sstiers.cc' }
 }) {
+  const cleanTesterName = (tester.name || 'Tester').replace(/^@/, '');
+  const cleanPlayerName = (player.name || 'Player').replace(/^@/, '');
+  const cleanTesterIgn = (tester.ign || cleanTesterName);
+  const cleanPlayerIgn = (player.ign || cleanPlayerName);
+
   // Generate Card Buffer
   const cardBuffer = await generateResultCard({
     tester: {
-      name: tester.name.replace(/^@/, ''),
-      role: tester.role || 'TESTER',
-      ign: (tester.ign || tester.name).replace(/^@/, ''),
+      name: cleanTesterName,
+      role: 'TESTER',
+      ign: cleanTesterIgn,
       avatarUrl: tester.avatarUrl,
     },
     player: {
-      name: player.name.replace(/^@/, ''),
-      role: player.role || 'PLAYER',
-      ign: (player.ign || player.name).replace(/^@/, ''),
+      name: cleanPlayerName,
+      role: 'PLAYER',
+      ign: cleanPlayerIgn,
       avatarUrl: player.avatarUrl,
     },
     elo: finalElo,
@@ -43,9 +47,8 @@ async function buildRankEvaluation({
   skillLines.push(`🏅 **Total** \`${totalStars}/${maxPossibleStars}\``);
   skillLines.push(`\`1 star = 1 ELO · ${totalStars} stars = +${totalStars} ELO\``);
 
-  const playerDisplay = player.id ? `<@${player.id}>` : (player.mention || `**${player.name}**`);
-  const testerDisplay = tester.id ? `<@${tester.id}>` : (tester.mention || `**${tester.name}**`);
-  const cleanPlayerIgn = (player.ign || player.name).replace(/^@/, '');
+  const playerDisplay = player.id ? `<@${player.id}>` : (player.mention || `**${cleanPlayerName}**`);
+  const testerDisplay = tester.id ? `<@${tester.id}>` : (tester.mention || `**${cleanTesterName}**`);
 
   const embed = new EmbedBuilder()
     .setColor(0x28db8b)
@@ -53,15 +56,10 @@ async function buildRankEvaluation({
     .setDescription(`Player ${playerDisplay} • Tester ${testerDisplay}\n\n**Skills**\n${skillLines.join('\n')}`)
     .setImage('attachment://result.png');
 
-  const evaluatorName = evaluator ? (evaluator.tag || evaluator.username || evaluator.name) : cleanPlayerIgn;
-  const footerLines = [
-    `Evaluated by ${evaluatorName}`,
-    branding.name,
-    `-> ${branding.link} <-`
-  ].filter(Boolean);
+  const evaluatorName = evaluator ? (evaluator.tag || evaluator.username || evaluator.name) : cleanTesterName;
 
   embed.setFooter({
-    text: footerLines.join('\n'),
+    text: `Evaluated by ${evaluatorName}\nRankBot made by Drew (whozdrew)`,
     iconURL: evaluator?.displayAvatarURL ? evaluator.displayAvatarURL({ extension: 'png' }) : undefined,
   });
 

@@ -23,6 +23,7 @@ const EMOJI_MAP = {
   mental: '🛡️',
   defense: '🛡️',
   shield: '🛡️',
+  game: '🎮',
   gameplay: '🎮',
   mechanics: '🎮',
   game_sense: '🧠',
@@ -51,6 +52,7 @@ const EMOJI_MAP = {
   strategy: '📋',
   reaction: '⚡',
   reflexes: '⚡',
+  esel: '✨',
 };
 
 /**
@@ -60,14 +62,12 @@ function getSkillEmoji(skillName) {
   const normalized = skillName.toLowerCase().replace(/[^a-z0-9_]/g, '');
   if (EMOJI_MAP[normalized]) return EMOJI_MAP[normalized];
 
-  // Partial match
   for (const [key, emoji] of Object.entries(EMOJI_MAP)) {
     if (normalized.includes(key) || key.includes(normalized)) {
       return emoji;
     }
   }
 
-  // Fallback emojis
   return '✨';
 }
 
@@ -75,7 +75,6 @@ function getSkillEmoji(skillName) {
  * Format skill name for display
  */
 function formatSkillName(rawName) {
-  // If user provided exact casing, respect it if sensible, or format cleanly
   if (rawName.toLowerCase() === 'iq') return 'IQ';
   if (rawName.toLowerCase() === 'pvp') return 'PvP';
   
@@ -95,21 +94,20 @@ function formatStars(stars, max = 5) {
 }
 
 /**
- * Parses a player/tester token such as:
+ * Parses a user token such as:
+ * - <@123456789>:tester
+ * - <@123456789>:player:diquuuu
  * - @user:tester
  * - @user:player
- * - @user:player:diquuuu
- * - @user:diquuuu
  * - @user(diquuuu)
  * - @user
- * - user:tester
  */
 function parseUserToken(token) {
   if (!token) return null;
 
   let mention = null;
   let id = null;
-  let name = token;
+  let rawName = token;
   let role = null; // 'TESTER' | 'PLAYER' | null
   let ign = null;
 
@@ -123,16 +121,15 @@ function parseUserToken(token) {
   // Check for parenthesis IGN: @user(diquuuu)
   const parenMatch = token.match(/\(([^)]+)\)/);
   if (parenMatch) {
-    ign = parenMatch[1];
+    ign = parenMatch[1].trim();
     token = token.replace(/\([^)]+\)/, '');
   }
 
   // Split by colon
-  // Examples: "@drew:tester", "@zxcv:player:diquuuu", "@zxcv:player", "@zxcv:diquuuu"
   const parts = token.split(':').map(p => p.trim()).filter(Boolean);
 
   if (parts.length > 0) {
-    name = parts[0];
+    rawName = parts[0];
   }
 
   for (let i = 1; i < parts.length; i++) {
@@ -146,39 +143,35 @@ function parseUserToken(token) {
     }
   }
 
-  return { raw: token, id, mention, name, role, ign };
+  return {
+    raw: token,
+    id,
+    mention,
+    name: rawName,
+    role,
+    ign,
+  };
 }
 
 /**
  * Parse the full command input string
- * 
- * Examples:
- * - @Drew vs @zxcv speed:2 iq:1 gamesense:3
- * - @drew:tester vs @zxcv:player speed:2 iq:1 gamesense:3
- * - @zxcv:player vs @drew:tester speed:2 iq:1
- * - @drew:tester vs @zxcv:player:diquuuu speed:2 iq:1 tools_usage:2
  */
 function parseRankInput(inputStr, defaultTesterUser = null) {
-  if (!inputStr) throw new Error('No input provided. Example: `/rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`');
+  if (!inputStr) {
+    throw new Error('No input provided. Example: `/rank query: @Drew vs @zxcv speed:2 iq:1 gamesense:3`');
+  }
 
-  let cleanInput = inputStr.trim();
-  // Remove leading /rank or !rank if present
-  cleanInput = cleanInput.replace(/^(\/|!)?rank\s+/i, '');
+  let cleanInput = inputStr.trim().replace(/^(\/|!)?rank\s+/i, '');
 
   let tester = null;
   let player = null;
   const skills = [];
-  let ign = null;
+  let explicitIgn = null;
   let oldRank = 'Unranked';
   let baseElo = 100;
   let customTier = null;
 
-  // Handle key-value pairs and quoted strings
-  // Regex to match:
-  // 1. Quoted key:value or quoted strings
-  // 2. vs
-  // 3. key:value
-  // 4. plain words
+  // Extract tokens (supporting quoted strings)
   const tokens = [];
   const regex = /"([^"]+)"|'([^']+)'|(\S+)/g;
   let match;
@@ -186,21 +179,14 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
     tokens.push(match[1] || match[2] || match[3]);
   }
 
-  // Check if there is a 'vs' or 'v' separator for players
+  // Find 'vs' or 'v' separator
   const vsIndex = tokens.findIndex(t => /^(vs|v)$/i.test(t));
 
-  let tokenIndex = 0;
-
   if (vsIndex !== -1 && vsIndex >= 1 && vsIndex < tokens.length - 1) {
-    // Left of vs: user 1
-    const user1Token = tokens[vsIndex - 1];
-    // Right of vs: user 2
-    const user2Token = tokens[vsIndex + 1];
+    // Both users specified with 'vs'
+    const u1 = parseUserToken(tokens[vsIndex - 1]);
+    const u2 = parseUserToken(tokens[vsIndex + 1]);
 
-    const u1 = parseUserToken(user1Token);
-    const u2 = parseUserToken(user2Token);
-
-    // Determine roles
     if (u1.role === 'PLAYER' && u2.role === 'TESTER') {
       player = u1;
       tester = u2;
@@ -215,32 +201,65 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
       player = u2;
       tester = u1;
       tester.role = 'TESTER';
+    } else if (u1.role === 'TESTER') {
+      tester = u1;
+      player = u2;
+      player.role = 'PLAYER';
     } else {
-      // Default: User 1 is TESTER, User 2 is PLAYER
+      // Default: First is TESTER, Second is PLAYER
       tester = u1;
       tester.role = 'TESTER';
       player = u2;
       player.role = 'PLAYER';
     }
-
-    // Advance tokens to skip parsed users
-    // Remove the two user tokens and 'vs' from processing for stats
-    tokenIndex = vsIndex + 2;
   } else {
-    // No 'vs' found: check first token
-    if (tokens.length > 0 && (tokens[0].includes('@') || tokens[0].includes(':player') || tokens[0].includes(':tester'))) {
-      const u = parseUserToken(tokens[0]);
+    // Look for user tokens in input
+    const userTokens = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.includes('@') || t.includes(':player') || t.includes(':tester')) {
+        userTokens.push({ token: t, index: i });
+      }
+    }
+
+    if (userTokens.length >= 2) {
+      // Two users without explicit 'vs'
+      const u1 = parseUserToken(userTokens[0].token);
+      const u2 = parseUserToken(userTokens[1].token);
+
+      if (u1.role === 'PLAYER' && u2.role === 'TESTER') {
+        player = u1;
+        tester = u2;
+      } else if (u1.role === 'TESTER' && u2.role === 'PLAYER') {
+        tester = u1;
+        player = u2;
+      } else {
+        tester = u1;
+        tester.role = 'TESTER';
+        player = u2;
+        player.role = 'PLAYER';
+      }
+    } else if (userTokens.length === 1) {
+      const u = parseUserToken(userTokens[0].token);
+
+      // Check if user tagged themselves without specifying a player
+      if (defaultTesterUser && u.id && u.id === defaultTesterUser.id && u.role !== 'PLAYER') {
+        throw new Error(
+          '⚠️ You tagged yourself! Please specify the player you are evaluating.\nExample: `/rank query: @Player speed:2 iq:1` or `/rank query: @Drew vs @Player speed:2 iq:1`'
+        );
+      }
+
       if (u.role === 'TESTER') {
         tester = u;
       } else {
+        // Single user is the PLAYER being tested
         player = u;
         player.role = 'PLAYER';
       }
-      tokenIndex = 1;
     }
   }
 
-  // If tester is not defined, use defaultTesterUser (e.g. author of command)
+  // If tester is not defined, author is the TESTER
   if (!tester && defaultTesterUser) {
     tester = {
       id: defaultTesterUser.id,
@@ -252,23 +271,31 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
     };
   }
 
-  // Parse remaining tokens for stats & attributes
+  if (!player) {
+    throw new Error(
+      '⚠️ Missing player! Please specify the player to evaluate.\nExample: `/rank query: @Drew vs @zxcv speed:2 iq:1` or `/rank query: @zxcv speed:2 iq:1`'
+    );
+  }
+
+  // Parse stats and attributes
   for (let i = 0; i < tokens.length; i++) {
-    // If this token was part of the player vs tester segment before tokenIndex, skip
+    const t = tokens[i];
     if (vsIndex !== -1 && (i === vsIndex - 1 || i === vsIndex || i === vsIndex + 1)) {
       continue;
     }
+    // Skip tokens that are user mentions
+    if (t.startsWith('<@') || t.startsWith('@')) {
+      continue;
+    }
 
-    const t = tokens[i];
     if (t.includes(':')) {
       const colonIdx = t.indexOf(':');
       const key = t.slice(0, colonIdx).trim();
       const val = t.slice(colonIdx + 1).trim();
-
       const lKey = key.toLowerCase();
 
       if (lKey === 'ign' || lKey === 'player_ign') {
-        ign = val;
+        explicitIgn = val;
       } else if (lKey === 'old_rank' || lKey === 'old' || lKey === 'previous') {
         oldRank = val;
       } else if (lKey === 'base' || lKey === 'base_elo') {
@@ -276,11 +303,7 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
       } else if (lKey === 'tier' || lKey === 'rank') {
         customTier = val.toUpperCase();
       } else {
-        // Skill stat: e.g. speed:2 or gamesense:3 or time_usage:4/5
-        let starsVal = val;
-        if (starsVal.includes('/')) {
-          starsVal = starsVal.split('/')[0];
-        }
+        let starsVal = val.includes('/') ? val.split('/')[0] : val;
         const starsNum = parseInt(starsVal, 10);
         if (!isNaN(starsNum)) {
           const clamped = Math.max(0, Math.min(starsNum, 5));
@@ -297,7 +320,6 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
     }
   }
 
-  // If default skills requested or no skills provided, fallback to standard set
   if (skills.length === 0) {
     const defaults = [
       { key: 'speed', stars: 2 },
@@ -318,24 +340,18 @@ function parseRankInput(inputStr, defaultTesterUser = null) {
     }
   }
 
-  // Player IGN
-  if (player) {
-    if (ign) {
-      player.ign = ign;
-    } else if (!player.ign) {
-      player.ign = player.name.replace(/<@!?\d+>/g, '').trim() || 'Player';
-    }
+  if (explicitIgn) {
+    player.ign = explicitIgn;
   }
 
-  // Calculate total stars & ELO
   const totalStars = skills.reduce((sum, s) => sum + s.stars, 0);
   const maxPossibleStars = skills.length * 5;
-  const finalElo = baseElo + totalStars; // 1 star = 1 ELO (e.g. 100 + 10 = 110)
+  const finalElo = baseElo + totalStars;
   const eloDiff = `+${finalElo}`;
 
   return {
-    tester: tester || { name: 'Tester', role: 'TESTER', ign: 'Tester', id: null },
-    player: player || { name: 'Player', role: 'PLAYER', ign: 'Player', id: null },
+    tester,
+    player,
     skills,
     totalStars,
     maxPossibleStars,

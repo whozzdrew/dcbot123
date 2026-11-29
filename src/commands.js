@@ -1,12 +1,13 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 const rankCommand = new SlashCommandBuilder()
   .setName('rank')
-  .setDescription('Evaluate and rank a player with custom skills and test card')
+  .setDescription('Evaluate and rank a player with custom skills and test card (Admin only)')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption(option =>
     option
       .setName('query')
-      .setDescription('Command input, e.g. @drew:tester vs @zxcv:player speed:2 iq:1 gamesense:3')
+      .setDescription('Command input, e.g. @Drew vs @zxcv speed:2 iq:1 gamesense:3')
       .setRequired(true)
   )
   .addStringOption(option =>
