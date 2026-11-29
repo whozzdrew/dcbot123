@@ -71,6 +71,10 @@ async function buildRankEvaluation({
   // Dark embed color (0x2b2d31) so there is no bright distracting vertical bar
   const embed = new EmbedBuilder()
     .setColor(0x2b2d31)
+    .setAuthor({
+      name: 'GVG TIERS',
+      url: DREW_INVITE_URL,
+    })
     .setTitle(`⚗️ Evaluation • ${cleanPlayerIgn}`)
     .setDescription(description);
 

@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 
 // Tier definitions with their colors and thresholds
@@ -256,16 +258,39 @@ async function generateResultCard({
   ctx.stroke();
   ctx.restore();
 
-  // 3. Header Title: "Test Result"
-  ctx.save();
-  ctx.font = '800 42px "Inter", "Liberation Sans", sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.shadowColor = 'rgba(255, 255, 255, 0.35)';
-  ctx.shadowBlur = 14;
-  ctx.fillText('Test Result', width / 2, 34);
-  ctx.restore();
+  // 3. Header Logo: "GVG TIERS"
+  try {
+    const logoPath = path.join(__dirname, '../assets/logo.png');
+    if (fs.existsSync(logoPath)) {
+      const logoImg = await loadImage(logoPath);
+      const logoW = 290;
+      const logoH = Math.round(logoW * (logoImg.height / logoImg.width));
+      const logoX = (width - logoW) / 2;
+      const logoY = 12;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 170, 0, 0.45)';
+      ctx.shadowBlur = 20;
+      ctx.drawImage(logoImg, logoX, logoY, logoW, logoH);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.font = '800 40px "Inter", "Liberation Sans", sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('GVG TIERS', width / 2, 34);
+      ctx.restore();
+    }
+  } catch (err) {
+    ctx.save();
+    ctx.font = '800 40px "Inter", "Liberation Sans", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('GVG TIERS', width / 2, 34);
+    ctx.restore();
+  }
 
   // Helper to load and draw circular avatar
   async function drawAvatar(avatarUrl, cx, cy, r, fallbackText) {
