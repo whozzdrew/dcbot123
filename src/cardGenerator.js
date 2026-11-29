@@ -80,62 +80,63 @@ function roundRect(ctx, x, y, width, height, radius) {
 function drawRankEmblem(ctx, cx, cy, radius, tier) {
   ctx.save();
 
-  // Outer ambient glow
+  // 1. Draw 3 glowing beast claws BEHIND the circle
+  ctx.save();
   ctx.shadowColor = tier.glow;
-  ctx.shadowBlur = 24;
+  ctx.shadowBlur = 22;
 
-  // Background circular plate
+  function drawClaw(x1, y1, x2, y2, width) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const nx = (-dy / len) * (width / 2);
+    const ny = (dx / len) * (width / 2);
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2 + nx, (y1 + y2) / 2 + ny, x2, y2);
+    ctx.quadraticCurveTo((x1 + x2) / 2 - nx, (y1 + y2) / 2 - ny, x1, y1);
+    ctx.closePath();
+    ctx.fillStyle = tier.color;
+    ctx.fill();
+  }
+
+  // 3 dynamic claws angled diagonally behind the badge
+  drawClaw(cx - 36, cy + 18, cx - 12, cy - 36, 12);
+  drawClaw(cx - 20, cy + 32, cx + 10, cy - 28, 14);
+  drawClaw(cx - 4,  cy + 34, cx + 28, cy - 16, 12);
+  ctx.restore();
+
+  // 2. Draw front dark circular plate with neon border
+  ctx.save();
+  ctx.shadowColor = tier.glow;
+  ctx.shadowBlur = 16;
+
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fillStyle = '#0a1014';
   ctx.fill();
 
-  // Circle border
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.6;
   ctx.strokeStyle = tier.color;
   ctx.stroke();
 
-  // 3 sharp diagonal claw slashes sweeping across the badge
-  ctx.shadowBlur = 12;
+  // Inner subtle plate
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#060a0d';
+  ctx.fill();
+
+  // Letter / Tier text
+  ctx.shadowBlur = 10;
   ctx.shadowColor = tier.color;
-  ctx.fillStyle = tier.color;
-
-  // Slash 1 (outer left)
-  ctx.beginPath();
-  ctx.moveTo(cx - 32, cy - 8);
-  ctx.lineTo(cx - 28, cy - 12);
-  ctx.lineTo(cx - 20, cy + 18);
-  ctx.lineTo(cx - 24, cy + 22);
-  ctx.closePath();
-  ctx.fill();
-
-  // Slash 2 (middle)
-  ctx.beginPath();
-  ctx.moveTo(cx - 22, cy - 20);
-  ctx.lineTo(cx - 18, cy - 24);
-  ctx.lineTo(cx - 10, cy + 12);
-  ctx.lineTo(cx - 14, cy + 16);
-  ctx.closePath();
-  ctx.fill();
-
-  // Slash 3 (inner top)
-  ctx.beginPath();
-  ctx.moveTo(cx - 12, cy - 28);
-  ctx.lineTo(cx - 8, cy - 32);
-  ctx.lineTo(cx - 1, cy - 4);
-  ctx.lineTo(cx - 5, cy);
-  ctx.closePath();
-  ctx.fill();
-
-  // Tier Letter
-  ctx.shadowBlur = 16;
-  ctx.shadowColor = tier.color;
-  const fontSize = tier.label.length > 2 ? 20 : (tier.label.length === 2 ? 24 : 30);
+  const fontSize = tier.label.length > 2 ? 18 : (tier.label.length === 2 ? 22 : 26);
   ctx.font = `900 ${fontSize}px "Inter", "Liberation Sans", sans-serif`;
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(tier.label, cx + 3, cy);
+  ctx.fillText(tier.label, cx + 1, cy);
+  ctx.restore();
 
   ctx.restore();
 }

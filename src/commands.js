@@ -19,14 +19,25 @@ const rankCommand = new SlashCommandBuilder()
   .addStringOption(option =>
     option
       .setName('old_rank')
-      .setDescription('Previous rank (default: Unranked)')
+      .setDescription('Previous rank (default: auto from database or Unranked)')
       .setRequired(false)
   )
   .addIntegerOption(option =>
     option
       .setName('base_elo')
-      .setDescription('Base starting ELO (default: 100)')
+      .setDescription('Override base ELO (default: continues from database)')
       .setRequired(false)
+  );
+
+const resetRankCommand = new SlashCommandBuilder()
+  .setName('resetrank')
+  .setDescription('Reset a player\'s rank and ELO back to Unranked (Admin only)')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  .addStringOption(option =>
+    option
+      .setName('player')
+      .setDescription('Player name or mention to reset')
+      .setRequired(true)
   );
 
 const helpCommand = new SlashCommandBuilder()
@@ -34,7 +45,8 @@ const helpCommand = new SlashCommandBuilder()
   .setDescription('Get help and examples on how to use the /rank command');
 
 module.exports = {
-  commands: [rankCommand, helpCommand],
+  commands: [rankCommand, resetRankCommand, helpCommand],
   rankCommand,
+  resetRankCommand,
   helpCommand,
 };

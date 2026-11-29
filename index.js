@@ -10,6 +10,8 @@ const {
 const { parseRankInput } = require('./src/parser');
 const { buildRankEvaluation } = require('./src/embedBuilder');
 const { commands } = require('./src/commands');
+const { getPlayer, savePlayer, resetPlayer } = require('./src/db');
+const { getTier } = require('./src/cardGenerator');
 
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
@@ -83,6 +85,7 @@ async function resolveUserDetails(client, userToken, guild = null) {
 
 /**
  * Handles ranking evaluation logic for both slash & text commands
+ * with full persistent database support across multiple runs
  */
 async function handleRankExecution({
   client,
@@ -95,21 +98,62 @@ async function handleRankExecution({
 }) {
   const parsed = parseRankInput(inputQuery, author);
 
-  if (ignOption) parsed.player.ign = ignOption;
-  if (oldRankOption) parsed.oldRank = oldRankOption;
-  if (baseEloOption) {
-    parsed.finalElo = baseEloOption + parsed.totalStars;
-    parsed.eloDiff = `+${parsed.finalElo}`;
-  }
-
-  // Resolve Discord avatars and display names
+  // Resolve Discord avatars and display names first
   const resolvedTester = await resolveUserDetails(client, parsed.tester, guild);
   const resolvedPlayer = await resolveUserDetails(client, parsed.player, guild);
 
-  // If author is tester and avatarUrl wasn't fetched, use author's avatar
   if (resolvedTester && !resolvedTester.avatarUrl && author) {
     resolvedTester.avatarUrl = author.displayAvatarURL ? author.displayAvatarURL({ extension: 'png', size: 256 }) : null;
   }
+
+  if (ignOption) resolvedPlayer.ign = ignOption;
+
+  // Database key: player Discord ID if present, else normalized name/IGN
+  const playerKey = resolvedPlayer.id || resolvedPlayer.name;
+  const existingRecord = getPlayer(playerKey);
+
+  let oldRank = 'Unranked';
+  let previousElo = 100;
+
+  if (existingRecord) {
+    oldRank = existingRecord.rank || 'Unranked';
+    previousElo = existingRecord.elo || 100;
+  }
+
+  // Calculate new ELO dynamically
+  let finalElo;
+  let eloDiff;
+
+  if (baseEloOption) {
+    finalElo = baseEloOption + parsed.totalStars;
+    eloDiff = `+${finalElo}`;
+  } else if (existingRecord) {
+    // Player was evaluated previously: add stars to their previous ELO!
+    finalElo = previousElo + parsed.totalStars;
+    eloDiff = `+${parsed.totalStars}`;
+  } else {
+    // First evaluation: base 100 + stars
+    finalElo = 100 + parsed.totalStars;
+    eloDiff = `+${finalElo}`;
+  }
+
+  if (oldRankOption) oldRank = oldRankOption;
+
+  // Determine current tier from ratio or explicit tier
+  const ratio = parsed.maxPossibleStars > 0 ? (parsed.totalStars / parsed.maxPossibleStars) : 0.4;
+  const tierObj = getTier(ratio, parsed.customTier);
+  const currentTier = tierObj.label;
+
+  // Persist updated player data
+  savePlayer(playerKey, {
+    id: resolvedPlayer.id || null,
+    name: resolvedPlayer.name,
+    ign: resolvedPlayer.ign || resolvedPlayer.name,
+    elo: finalElo,
+    rank: currentTier,
+    evaluations: (existingRecord?.evaluations || 0) + 1,
+    lastTestedBy: author.displayName || author.username,
+  });
 
   return buildRankEvaluation({
     tester: resolvedTester,
@@ -117,10 +161,10 @@ async function handleRankExecution({
     skills: parsed.skills,
     totalStars: parsed.totalStars,
     maxPossibleStars: parsed.maxPossibleStars,
-    finalElo: parsed.finalElo,
-    eloDiff: parsed.eloDiff,
-    oldRank: parsed.oldRank,
-    customTier: parsed.customTier,
+    finalElo: finalElo,
+    eloDiff: eloDiff,
+    oldRank: oldRank,
+    customTier: currentTier,
     evaluator: author,
   });
 }
@@ -128,28 +172,24 @@ async function handleRankExecution({
 function getHelpEmbed() {
   return new EmbedBuilder()
     .setColor(0x5970ff)
-    .setTitle('🏆 Player Rank Bot - Command Guide')
-    .setDescription('Easily evaluate and generate sleek test result cards for players with custom skills and stars!')
+    .setTitle('🏆 GVG TIERS - Bot Guide')
+    .setDescription('Easily evaluate and rank players with persistent ELO tracking and result cards!')
     .addFields(
       {
         name: '📌 Basic Usage (Admin only)',
-        value: '`/rank query: @Drew vs @zxcv speed:2 iq:1 gamesense:3`\nor in chat:\n`!rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`',
+        value: '`/rank query: Drew vs $ Cory speed:2 iq:1 game:5`\nor in chat:\n`!rank Drew vs $ Cory speed:2 iq:1 game:5`',
       },
       {
-        name: '🏷️ Role Tagging',
-        value: 'You can explicitly specify who is the tester and who is the player in any order:\n`@drew:tester vs @zxcv:player speed:2 iq:1`\n`@zxcv:player vs @drew:tester speed:3 gameplay:4`',
+        name: '📈 Persistent ELO',
+        value: 'Every time you evaluate a player, their previous rank and ELO are loaded automatically and updated with the new test points!',
       },
       {
-        name: '🎮 In-Game Name (IGN)',
-        value: 'Add an IGN to the player easily:\n`@drew:tester vs @zxcv:player:diquuuu speed:2 iq:2`\n`@drew vs @zxcv ign:diquuuu speed:2 iq:2`',
+        name: '🔄 Resetting a Player',
+        value: '`/resetrank player: $ Cory` or `!resetrank $ Cory` to reset their ELO and rank back to Unranked.',
       },
       {
-        name: '✨ Custom Skills',
-        value: 'Put whatever skills you want! The number after the colon is the number of stars (0 to 5):\n`speed:2 iq:1 gameplay:4 aim:5 movement:3 clutch:4`\nMulti-word skills work too: `"time usage & decisions":2 tools_usage:3`',
-      },
-      {
-        name: '⚙️ Extra Options',
-        value: '`old:Unranked` or `old:C` - set previous rank\n`base:100` - set base starting ELO',
+        name: '🏷️ Role Tagging & Custom Skills',
+        value: '`@drew:tester vs $ Cory:player speed:3 gameplay:4`\nPut whatever skills you want with `:1` to `:5` stars.',
       }
     )
     .setFooter({ text: 'RankBot made by Drew (whozdrew)' });
@@ -185,6 +225,27 @@ function attachListeners(client) {
 
     if (interaction.commandName === 'rankhelp') {
       return interaction.reply({ embeds: [getHelpEmbed()], flags: 64 });
+    }
+
+    if (interaction.commandName === 'resetrank') {
+      const isAdmin =
+        interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
+        interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
+
+      if (!isAdmin) {
+        return interaction.reply({
+          content: '❌ **Access Denied:** Only server administrators can use this command.',
+          flags: 64,
+        });
+      }
+
+      const playerInput = interaction.options.getString('player');
+      const reset = resetPlayer(playerInput);
+      if (reset) {
+        return interaction.reply({ content: `✅ Successfully reset rank & ELO for **${playerInput}** to Unranked.` });
+      } else {
+        return interaction.reply({ content: `⚠️ Player **${playerInput}** had no saved rank data.`, flags: 64 });
+      }
     }
 
     if (interaction.commandName === 'rank') {
@@ -227,20 +288,37 @@ function attachListeners(client) {
     }
   });
 
-  // Text / Message Command Handler (Prefix support: !rank or /rank as message)
+  // Text / Message Command Handler
   client.on('messageCreate', async message => {
     if (message.author.bot) return;
 
     const content = message.content.trim();
     const isRankCmd = /^(!|\/|\?|,)?rank\b/i.test(content);
+    const isResetCmd = /^(!|\/|\?|,)?resetrank\b/i.test(content);
     const isHelpCmd = /^(!|\/|\?|,)?(rankhelp|help)\b/i.test(content);
 
     if (isHelpCmd && content.startsWith('!')) {
       return message.reply({ embeds: [getHelpEmbed()] });
     }
 
+    if (isResetCmd) {
+      const isAdmin = message.member?.permissions?.has(PermissionFlagsBits.Administrator);
+      if (!isAdmin) {
+        return message.reply('❌ **Access Denied:** Only server administrators can use this command.');
+      }
+      const playerInput = content.replace(/^(!|\/|\?|,)?resetrank\s*/i, '').trim();
+      if (!playerInput) {
+        return message.reply('⚠️ Please specify a player to reset! Example: `!resetrank $ Cory`');
+      }
+      const reset = resetPlayer(playerInput);
+      if (reset) {
+        return message.reply(`✅ Successfully reset rank & ELO for **${playerInput}** to Unranked.`);
+      } else {
+        return message.reply(`⚠️ Player **${playerInput}** had no saved rank data.`);
+      }
+    }
+
     if (isRankCmd) {
-      // Admin permission check
       const isAdmin = message.member?.permissions?.has(PermissionFlagsBits.Administrator);
       if (!isAdmin) {
         return message.reply('❌ **Access Denied:** Only server administrators can use this command.');
@@ -250,7 +328,7 @@ function attachListeners(client) {
         const query = content.replace(/^(!|\/|\?|,)?rank\s*/i, '');
         if (!query) {
           return message.reply({
-            content: '⚠️ Please provide player info and skills!\nExample: `!rank @Drew vs @zxcv speed:2 iq:1 gamesense:3`\nOr type `!rankhelp` for full guide.',
+            content: '⚠️ Please provide player info and skills!\nExample: `!rank Drew vs $ Cory speed:2 iq:1 game:5`\nOr type `!rankhelp` for full guide.',
           });
         }
 
